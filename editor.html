@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>questkit - step editor</title>
+<style>
+:root{--bg:#15171a;--panel:#1d2024;--line:#30343a;--text:#e6e3dc;--dim:#9a968e;--accent:#d9a441}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:14px/1.5 "Segoe UI",system-ui,sans-serif}
+header{display:flex;gap:12px;align-items:center;padding:10px 16px;border-bottom:1px solid var(--line);flex-wrap:wrap;
+       position:sticky;top:0;background:var(--bg);z-index:2}
+main{max-width:900px;margin:0 auto;padding:14px 16px 90px}
+input,textarea,select,button{font:inherit;color:inherit;background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:4px 9px}
+button{cursor:pointer}button:hover{border-color:var(--accent)}
+button.primary{background:var(--accent);border-color:var(--accent);color:#17130a;font-weight:600}
+a{color:var(--accent);cursor:pointer}
+.dim{color:var(--dim);font-size:12px}
+.block{border:1px solid var(--line);border-left:3px solid var(--dim);border-radius:6px;padding:6px 8px;margin:6px 0;background:var(--panel)}
+.block.say{border-left-color:#5aa9e6}.block.answer{border-left-color:var(--accent)}.block.if{border-left-color:#6cbf6c}
+.head{display:flex;gap:6px;align-items:center;font-size:12px;color:var(--dim)}
+.head .grow{flex:1}
+.head button{padding:0 7px}
+textarea,.wide{width:100%;margin:4px 0;background:var(--bg)}
+textarea{resize:vertical;min-height:34px}
+.wide{font-family:Consolas,monospace;font-size:13px}
+.inner{margin-left:14px;border-left:1px dashed var(--line);padding-left:10px}
+.add{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0;font-size:12px}
+.add button{padding:0 8px;opacity:.75}
+#finder{display:none;border:1px solid var(--accent);border-radius:6px;padding:8px;margin:6px 0}
+#finder div{cursor:pointer;font:12px Consolas,monospace;padding:2px 4px;white-space:pre-wrap}
+#finder div:hover{background:var(--bg)}
+#status{white-space:pre-wrap}
+</style>
+</head>
+<body>
+<header>
+  <a href="/">Quests</a> <a href="/advanced">Advanced</a>
+  <form id="go"><input id="pid" type="number" min="0" placeholder="step number" style="width:130px"> <button>Open</button></form>
+  <button id="new">New step</button>
+  <span style="flex:1"></span>
+  <button id="revert">Undo my changes to this step</button>
+  <button id="save" class="primary">Save and test-build</button>
+</header>
+<main>
+  <div id="status" class="dim"></div>
+  <div id="info"></div>
+  <div id="blocks"></div>
+</main>
+<script>
+const $=s=>document.querySelector(s);
+let step=null,dirty=false;
+function el(tag,attrs={},...kids){
+  const n=document.createElement(tag);
+  for(const [k,v] of Object.entries(attrs)){
+    if(k.startsWith('on'))n[k]=v; else if(k==='value')n.value=v; else if(v!==false&&v!=null)n.setAttribute(k,v);
+  }
+  n.append(...kids.flat().filter(k=>k!=null&&k!==false));
+  return n;
+}
+async function api(path,body){
+  const r=await fetch('/api/'+path,body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:undefined);
+  const j=await r.json();
+  if(!r.ok)throw new Error(j.error);
+  return j;
+}
+const say=text=>$('#status').textContent=text;
+const change=()=>{dirty=true;say('Not saved yet.')};
+const field=(node,key,cls,label,rows)=>{
+  const f=el(rows?'textarea':'input',{class:cls,'aria-label':label,value:node[key],spellcheck:rows?'true':'false',
+    oninput:()=>{node[key]=f.value;change()}});
+  if(rows)f.rows=Math.max(1,Math.ceil(f.value.length/95));
+  return f;
+};
+const hidden=n=>n.k==='code'&&n.code.includes('WriteToLog')||n.k==='block'&&n.head==='internal';
+
+function adders(list){
+  const push=(...nodes)=>{list.push(...nodes);change();draw()};
+  const needsWait=()=>!list.some(n=>n.k==='code'&&n.code==='wait_choice');
+  return el('div',{class:'add'},'Add:',
+    el('button',{onclick:()=>push({k:'say',text:''})},'line they say'),
+    el('button',{onclick:()=>{
+      const choice={k:'answer',text:'',code:'-3',body:[],semi:true};
+      const at=list.findIndex(n=>n.k==='code'&&n.code==='wait_choice');
+      if(at<0)list.push(choice,...(needsWait()?[{k:'code',code:'wait_choice',semi:true}]:[]));
+      else list.splice(at,0,choice);
+      change();draw()}},'choice for you'),
+    el('button',{onclick:()=>push({k:'if',cond:'1 == 1',body:[],other:null,semi:true})},'condition'),
+    el('button',{onclick:()=>push({k:'code',code:'stop_chat',semi:true})},'end conversation'),
+    el('button',{onclick:()=>{const n=prompt('Which step number should it go on to?');
+      if(/^\d+$/.test(n||''))push({k:'code',code:'call Phrase^[-'+n+']()',semi:true})}},'go to step'),
+    el('button',{onclick:()=>find(t=>push({k:'code',code:t,semi:true}),'code')},'action from the game'),
+    el('button',{onclick:()=>push({k:'code',code:'',semi:true})},'script line'));
+}
+
+let onPick=null,pickKind='code';
+function find(pick,kind){
+  onPick=pick;pickKind=kind;
+  const box=$('#finder'),input=box.querySelector('input'),out=box.querySelector('section');
+  box.style.display='block';out.replaceChildren();input.value='';input.focus();box.scrollIntoView({block:'nearest'});
+}
+function finder(){
+  let timer;
+  const out=el('section'),input=el('input',{class:'wide','aria-label':'Search the game scripts',
+    placeholder:'Search what the game already does: money, Reputation, TakeQuest, SetSector, a character name…',
+    oninput:()=>{clearTimeout(timer);timer=setTimeout(async()=>{
+      const hits=(await api('snippets?q='+encodeURIComponent(input.value))).filter(h=>h.k===pickKind);
+      out.replaceChildren(...hits.map(h=>el('div',{onclick:()=>{box.style.display='none';onPick(h.text)}},h.text)));
+    },250)}});
+  const box=el('div',{id:'finder'},input,out,
+    el('div',{class:'dim'},'Copied lines may refer to things (ObjectRef[0], a character) that belong to the quest they came from. Check them.'));
+  return box;
+}
+
+function block(n,list,i){
+  const move=d=>{const j=i+d;if(j<0||j>=list.length)return;[list[i],list[j]]=[list[j],list[i]];change();draw()};
+  const title={say:'They say',answer:'Your choice',if:'Only if',block:'Script block',code:'Action'}[n.k];
+  const head=el('div',{class:'head'},el('strong',{},title),el('span',{class:'grow'}),
+    el('button',{title:'Move up',onclick:()=>move(-1)},'↑'),el('button',{title:'Move down',onclick:()=>move(1)},'↓'),
+    el('button',{title:'Delete',onclick:()=>{list.splice(i,1);change();draw()}},'✕'));
+  const kids=[head];
+  if(n.k==='say')kids.push(field(n,'text','','What they say',true));
+  if(n.k==='code'){
+    kids.push(field(n,'code','wide','Script line'));
+    const m=n.code.match(/Phrase\^\[-?(\d+)\]/);
+    if(m)kids.push(el('a',{href:'#'+m[1]},'Open step '+m[1]));
+  }
+  if(n.k==='answer'){
+    kids.push(field(n,'text','','Your choice',true),
+      el('div',{class:'dim'},'Choice number ',field(n,'code','','Choice number'),
+        ' (-3 carries on; the game uses -11 to end the conversation)'),
+      el('div',{class:'dim'},'When you pick it:'),el('div',{class:'inner'},...listing(n.body)));
+  }
+  if(n.k==='if'){
+    const box=field(n,'cond','wide','Condition');
+    kids.push(box,el('a',{onclick:()=>find(t=>{n.cond=t;change();draw()},'if')},'pick a condition from the game'),
+      el('div',{class:'inner'},...listing(n.body)));
+    if(n.other)kids.push(el('div',{class:'dim'},'Otherwise:'),el('div',{class:'inner'},...listing(n.other)));
+    else kids.push(el('div',{},el('a',{onclick:()=>{n.other=[];change();draw()}},'add "otherwise"')));
+  }
+  if(n.k==='block')kids.push(field(n,'head','wide','Block heading'),el('div',{class:'inner'},...listing(n.body)));
+  return el('div',{class:'block '+n.k},...kids);
+}
+const listing=list=>[...list.map((n,i)=>hidden(n)?null:block(n,list,i)).filter(Boolean),adders(list)];
+
+function draw(){
+  const y=scrollY,box=$('#finder')||finder();
+  $('#blocks').replaceChildren(box,...listing(step.nodes));
+  scrollTo(0,y);
+}
+function show(s){
+  step=s;dirty=false;
+  const links=(label,items)=>items.length?el('div',{},label+': ',...items.flatMap(x=>[el('a',{href:'#'+x.pid,title:x.how||''},x.pid+' '+x.name),'  '])):null;
+  $('#info').replaceChildren(el('h2',{},'Step '+s.pid+(s.name?' - '+s.name:'')),
+    ...[s.quests.length?el('div',{},'Quest: ',...s.quests.flatMap(q=>[el('a',{href:'/#'+q.key},q.title),'  '])):null,
+      links('Reached from',s.used_by),links('Goes on to',s.calls),
+      s.new?el('div',{class:'dim'},'A new step does nothing until another step goes to it: open that step and use "go to step '+s.pid+'".'):null].filter(Boolean));
+  draw();
+  say(s.changed?'This step has your changes.':'');
+}
+async function load(){
+  const pid=location.hash.slice(1);
+  if(!/^\d+$/.test(pid)){$('#info').textContent='Type a step number, or click "step N" under any line on a quest page.';return}
+  try{show(await api('step?pid='+pid))}catch(e){say(e.message);$('#blocks').replaceChildren();$('#info').replaceChildren();step=null}
+}
+let shown=location.hash;
+window.onhashchange=()=>{
+  if(dirty&&!confirm('Leave this step? Your unsaved changes will be lost.')){history.replaceState(null,'',shown);return}
+  shown=location.hash;load();
+};
+window.onbeforeunload=e=>{if(dirty)e.preventDefault()};
+$('#go').onsubmit=e=>{e.preventDefault();if($('#pid').value)location.hash=$('#pid').value};
+$('#new').onclick=async()=>{
+  if(dirty&&!confirm('Leave this step? Your unsaved changes will be lost.'))return;
+  const s=await api('step-new');
+  history.pushState(null,'','#'+s.pid);shown=location.hash;show(s);change();
+};
+$('#save').onclick=async()=>{
+  if(!step)return;
+  say('Saving and test-building, up to half a minute…');$('#save').disabled=true;
+  try{
+    const r=await api('step-save',{pid:step.pid,nodes:step.nodes});
+    dirty=false;await load();
+    say('Saved and test-built. Use "Put my changes into the game" on the quest screen when you are ready.'
+      +(r.conflicts.length?'\nAnother fix also changes this step; yours applies last.':''));
+  }catch(e){say(e.message)}
+  $('#save').disabled=false;
+};
+$('#revert').onclick=async()=>{
+  if(!step||!confirm('Put step '+step.pid+' back the way it was before the editor?'))return;
+  try{say('Undoing…');await api('step-revert',{pid:step.pid});dirty=false;
+    if(step.new){location.hash='';say('New step removed.');$('#blocks').replaceChildren();$('#info').replaceChildren();step=null}else{await load();say('Your changes to this step were undone.')}}
+  catch(e){say(e.message)}
+};
+load();
+</script>
+</body>
+</html>

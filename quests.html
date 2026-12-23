@@ -1,0 +1,359 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>7.62 Hard Life - Quests</title>
+<style>
+:root{--bg:#15171a;--panel:#1d2024;--line:#30343a;--text:#e6e3dc;--dim:#9a968e;--accent:#d9a441;
+      --active:#5aa9e6;--done:#6cbf6c;--failed:#e0685c}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.55 "Segoe UI",system-ui,sans-serif;
+     height:100vh;display:grid;grid-template-rows:auto 1fr}
+header{display:flex;gap:12px;align-items:center;padding:10px 16px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+header h1{font-size:17px;margin:0 8px 0 0;cursor:pointer}
+header .grow{flex:1}
+input,select,textarea,button{font:inherit;color:inherit;background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:6px 10px}
+button{cursor:pointer}button:hover{border-color:var(--accent)}
+button.primary{background:var(--accent);border-color:var(--accent);color:#17130a;font-weight:600}
+a{color:var(--accent)}
+#layout{display:grid;grid-template-columns:340px 1fr;min-height:0}
+aside{border-right:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
+.find{padding:10px 12px;display:grid;gap:8px;border-bottom:1px solid var(--line)}
+.chips{display:flex;gap:6px;flex-wrap:wrap}
+.chips button{padding:2px 10px;font-size:13px;border-radius:20px}
+.chips button.on{border-color:var(--accent);color:var(--accent)}
+#list{overflow:auto;flex:1}
+.item{display:flex;gap:10px;align-items:center;padding:8px 14px;border-bottom:1px solid #24272c;cursor:pointer}
+.item:hover,.item.on{background:var(--panel)}
+.item.on{box-shadow:inset 3px 0 var(--accent)}
+.item small{color:var(--dim);display:block;font-size:12px}
+.dot{width:10px;height:10px;border-radius:50%;flex:none;border:2px solid var(--dim)}
+.dot.active{background:var(--active);border-color:var(--active)}
+.dot.done{background:var(--done);border-color:var(--done)}
+.dot.failed{background:var(--failed);border-color:var(--failed)}
+main{overflow:auto;padding:22px 28px 80px}
+.page{max-width:820px}
+h2{margin:0 0 4px;font-size:26px}
+h3{margin:28px 0 10px;font-size:13px;text-transform:uppercase;letter-spacing:.08em;color:var(--accent)}
+.dim{color:var(--dim)}
+.badge{display:inline-block;border-radius:20px;padding:1px 10px;font-size:13px;border:1px solid var(--dim);color:var(--dim);margin-right:6px}
+.badge.active{color:var(--active);border-color:var(--active)}
+.badge.done{color:var(--done);border-color:var(--done)}
+.badge.failed,.badge.broken{color:var(--failed);border-color:var(--failed)}
+.badge.watch{color:var(--accent);border-color:var(--accent)}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:10px 14px;margin:8px 0;white-space:pre-wrap}
+.card .meta{font-size:12px;color:var(--dim);white-space:normal;display:flex;justify-content:space-between;gap:10px}
+.card .meta button{padding:0 8px;font-size:12px}
+.card.changed{border-color:var(--accent)}
+.where{display:flex;gap:10px;justify-content:flex-end;font-size:11px;opacity:.6}
+.card textarea{width:100%;min-height:90px;margin:6px 0;background:var(--bg)}
+.step h4{margin:14px 0 4px;font-size:15px}
+.step ul{margin:0;padding-left:20px}
+details{margin:6px 0}summary{cursor:pointer;color:var(--dim)}
+.warn{border-color:var(--failed)}
+#toast{position:fixed;right:16px;bottom:16px;max-width:460px;background:var(--panel);border:1px solid var(--accent);
+       border-radius:8px;padding:10px 14px;display:none;white-space:pre-wrap}
+pre{white-space:pre-wrap;font-size:12px;background:var(--panel);padding:10px;border-radius:8px}
+.tiles{display:flex;gap:12px;flex-wrap:wrap;margin:14px 0}
+.tile{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:12px 18px;min-width:140px;cursor:pointer}
+.tile b{display:block;font-size:28px}
+@media(max-width:760px){#layout{grid-template-columns:1fr;grid-template-rows:45% 1fr}aside{border-right:0;border-bottom:1px solid var(--line)}}
+.flow strong,.flow .person{font-size:1.05em;font-weight:600}
+.flow .person{background:none;border:0;padding:0;color:inherit;text-decoration:underline;cursor:pointer}
+.flow ul{margin:4px 0 0;padding-left:18px;opacity:.75}
+.offer ul{margin:4px 0;padding-left:20px;white-space:normal}
+.card.them{margin-right:12%}
+.card.you{margin-left:12%;border-left:3px solid var(--accent)}
+.only{font-size:12px;color:var(--accent);margin:8px 0 0}
+.effect{font-size:13px;color:var(--done);margin:4px 0 4px 14px}
+.branch{border-left:2px solid var(--line);padding-left:12px;margin-left:6px}
+.choice>.option{margin:6px 0;padding:2px 0 2px 10px;border-left:2px dashed var(--line)}
+.opener{margin:10px 0 18px;border-bottom:1px solid var(--line);padding-bottom:10px}
+.opener h4{margin:4px 0;font-size:14px}
+details.talk>summary{font-size:15px;color:inherit;font-weight:600}
+.about{color:var(--dim);font-size:13px;font-weight:400}
+.cast{white-space:normal}
+.brief{white-space:normal}
+.brief ol{margin:6px 0;padding-left:22px}
+.brief p{margin:8px 0 0}
+</style>
+</head>
+<body>
+<header>
+  <h1 id="home">7.62 Hard Life &mdash; Quests</h1>
+  <label class="dim">Progress from <select id="save" title="Which save game to show progress from"></select></label>
+  <span class="grow"></span>
+  <span id="modstate" class="dim"></span>
+  <button id="install">Put my changes into the game</button>
+  <button id="uninstall">Remove them</button>
+  <a href="/editor">Editor</a>
+  <a href="/advanced" title="Script search, traces and diagrams">Advanced</a>
+</header>
+<div id="layout">
+  <aside>
+    <div class="find">
+      <input id="find" type="search" placeholder="Find a quest, person or line of text">
+      <div class="chips" id="chips"></div>
+    </div>
+    <div id="list"></div>
+  </aside>
+  <main><div class="page" id="page"></div></main>
+</div>
+<div id="toast"></div>
+<script>
+const $=s=>document.querySelector(s);
+const WORDS={'':'Not started','active':'In progress','done':'Completed','failed':'Failed'};
+const FLAGS={'':'No mark','broken':'Broken','watch':'Keep an eye on it','ok':'Works'};
+const CHIPS=[['hl','All Hard Life'],['active','In progress'],['done','Completed'],['failed','Failed'],['marked','My notes'],['base','Base game']];
+let data={quests:[]},chip='hl',hits=null,current=null;
+
+function el(tag,attrs={},...kids){
+  const n=document.createElement(tag);
+  for(const [k,v] of Object.entries(attrs)){
+    if(k.startsWith('on'))n[k]=v; else if(v!==false&&v!=null)n.setAttribute(k,v);
+  }
+  n.append(...kids.flat().filter(k=>k!=null&&k!==false));
+  return n;
+}
+async function api(path,body){
+  const r=await fetch(path,body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:undefined);
+  const j=await r.json();
+  if(!r.ok)throw new Error(j.error);
+  return j;
+}
+let toastTimer;
+function toast(text){
+  const t=$('#toast');t.textContent=text;t.style.display='block';
+  clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.style.display='none',8000);
+}
+const saveArg=()=>$('#save').value?'&save='+encodeURIComponent($('#save').value):'';
+
+function visible(){
+  return data.quests.filter(q=>{
+    if(hits)return hits.has(q.key)||q.title.toLowerCase().includes($('#find').value.trim().toLowerCase());
+    if(chip==='marked')return q.noted;
+    if(chip==='base')return q.module==='e6q';
+    if(chip==='hl')return q.module!=='e6q'||q.status;
+    return q.status===chip;
+  });
+}
+function drawList(){
+  $('#chips').replaceChildren(...CHIPS.map(([id,label])=>el('button',{class:!hits&&chip===id?'on':'',
+    onclick:()=>{chip=id;hits=null;$('#find').value='';drawList()}},label)));
+  const order={active:0,done:2,failed:3,'':1};
+  const rows=visible().sort((a,b)=>order[a.status]-order[b.status]||a.title.localeCompare(b.title));
+  $('#list').replaceChildren(...rows.map(q=>el('div',{class:'item'+(q.key===current?' on':''),'data-key':q.key,
+      role:'button',tabindex:0,onclick:()=>open(q.key),onkeydown:e=>e.key==='Enter'&&open(q.key)},
+    el('span',{class:'dot '+q.status,title:WORDS[q.status]}),
+    el('div',{},q.title,el('small',{},[WORDS[q.status],q.flag&&FLAGS[q.flag],q.people.slice(0,2).join(', ')].filter(Boolean).join(' · '))))));
+  if(!rows.length)$('#list').replaceChildren(el('div',{class:'item dim'},'Nothing matches.'));
+}
+
+async function loadList(){
+  data=await api('/api/quests?x=1'+saveArg());
+  if(!$('#save').options.length)
+    $('#save').replaceChildren(...data.saves.map(s=>el('option',{value:s},s.replace(/\.azp$/,''))));
+  drawList();
+}
+async function loadMods(){
+  const m=await api('/api/mods');
+  $('#modstate').textContent=m.pending?'You have changes that are not in the game yet':
+    m.installed.length?'Your changes are in the game':
+    m.fixes.length?m.fixes.length+' change(s) not in the game yet':'';
+}
+
+function home(){
+  current=null;location.hash='';
+  const count=s=>data.quests.filter(q=>q.status===s).length;
+  const tile=(n,label,c)=>el('div',{class:'tile',onclick:()=>{chip=c;hits=null;drawList()}},el('b',{},String(n)),label);
+  $('#page').replaceChildren(
+    el('h2',{},'Your quests'),
+    el('div',{class:'dim'},data.save?'From your save "'+data.save.replace(/\.azp$/,'')+'"':'No save game found'),
+    el('div',{class:'tiles'},tile(count('active'),'In progress','active'),tile(count('done'),'Completed','done'),
+      tile(count('failed'),'Failed','failed'),tile(data.quests.filter(q=>q.module!=='e6q').length,'Quests in Hard Life','hl')),
+    el('h3',{},'In progress now'),
+    ...data.quests.filter(q=>q.status==='active').map(q=>el('div',{class:'card'},el('a',{href:'#'+q.key},q.title))),
+    el('p',{class:'dim'},'Pick a quest on the left to read its story, see what it does, fix its wording or keep notes on it.'));
+  drawList();
+}
+
+function textCard(t,label){
+  const shown=t.changed_to??t.text;
+  const card=el('div',{class:'card'+(t.changed_to!=null?' changed':'')});
+  const view=()=>card.replaceChildren(
+    el('div',{class:'meta'},el('span',{},label+(t.changed_to!=null?' · changed by you':'')),
+      t.editable?el('span',{},
+        t.changed_to!=null?el('button',{onclick:()=>save(t.text)},'Undo'):null,' ',
+        el('button',{onclick:edit},'Edit')):el('span',{title:'The base game keeps this wording in a table that cannot be rewritten safely'},'base game text')),
+    el('div',{},shown.replaceAll('^','\n')));
+  const save=async text=>{
+    card.querySelectorAll('button').forEach(b=>b.disabled=true);
+    toast('Saving and test-building, a few seconds…');
+    try{
+      const r=await api('/api/edit',{tid:t.tid,text});
+      toast(r.restored?'Original wording restored.':'Saved. Use "Put my changes into the game" when you are ready.'
+        +(r.conflicts?.length?'\nAnother fix also changes this step; check that both still apply.':''));
+      await loadMods();await open(current,true);
+    }catch(e){toast(e.message);card.querySelectorAll('button').forEach(b=>b.disabled=false)}
+  };
+  function edit(){
+    const box=el('textarea',{'aria-label':'New wording'});box.value=shown;
+    card.replaceChildren(el('div',{class:'meta'},el('span',{},label)),box,
+      el('button',{class:'primary',onclick:()=>save(box.value)},'Save'),' ',el('button',{onclick:view},'Cancel'));
+    box.focus();
+  }
+  view();return card;
+}
+
+function noteBox(q){
+  const flag=el('select',{'aria-label':'Mark'},...Object.entries(FLAGS).map(([v,l])=>el('option',{value:v,selected:q.note.flag===v},l)));
+  const body=el('textarea',{style:'width:100%;min-height:70px','aria-label':'Your notes',placeholder:'What goes wrong, what you tried, what to watch for…'});
+  body.value=q.note.body;
+  return el('div',{},body,el('div',{},flag,' ',el('button',{onclick:async()=>{
+    await api('/api/note',{key:q.key,body:body.value,flag:flag.value});toast('Note saved.');await loadList();
+  }},'Save note')));
+}
+
+async function open(key,keepScroll){
+  current=key;if(location.hash!=='#'+key)history.replaceState(null,'','#'+key);
+  drawList();
+  const top=$('main').scrollTop;
+  const openTalks=new Set([...document.querySelectorAll('details.talk[open]')].map(d=>d.dataset.who));
+  let q;
+  try{q=await api('/api/quest?key='+encodeURIComponent(key)+saveArg())}catch(e){toast(e.message);return}
+  if(current!==key)return;
+  const of=kind=>q.texts.filter(t=>t.kind===kind);
+  const section=(title,nodes)=>nodes.length?[el('h3',{},title),...nodes]:[];
+  const lineKey=(m,p,t)=>m+':'+p+':'+t;
+  const editable=new Map(q.texts.map(t=>[lineKey(t.module,t.pid,t.text),t]));
+  const inTalk=new Set();
+  const bubble=(n,label,cls)=>{
+    const t=n.raw==null?null:editable.get(lineKey(n.module,n.pid,n.raw));
+    if(t)inTalk.add(t.tid);
+    const card=t?textCard(t,label):el('div',{class:'card'},el('div',{class:'meta'},el('span',{},label)),el('div',{},n.text));
+    card.classList.add(cls);
+    if(n.pid!=null){
+      card.append(el('div',{class:'where'},
+        n.strid!=null?el('a',{href:'/advanced#strid:'+n.strid,title:'Every place this text is used'},'strID '+n.strid):null,
+        n.module==='HardLife'?el('a',{href:'/editor#'+n.pid,title:'Open this step in the editor'},'step '+n.pid)
+          :el('a',{href:'/advanced#'+n.module+':'+n.pid},'step '+n.module+':'+n.pid)));
+    }
+    return card;
+  };
+  const only=c=>c.length?el('div',{class:'only'},'Only if '+c.join(' and ')):'';
+  const play=(nodes,who)=>nodes.map(n=>{
+    if(n.t==='say')return bubble(n,who,'them');
+    if(n.t==='do')return el('div',{class:'effect'},n.text);
+    if(n.t==='stop')return el('div',{class:'effect'},'Conversation ends');
+    if(n.t==='loop')return el('div',{class:'effect'},'Back to the earlier choices');
+    if(n.t==='if')return el('div',{class:'branch'},el('div',{class:'only'},n.cond.length?'If '+n.cond.join(' and '):'In some cases'),
+      ...play(n.then,who),...(n.other.length?[el('div',{class:'only'},'Otherwise'),...play(n.other,who)]:[]));
+    const pick=o=>[only(o.cond),bubble(o,'You','you'),
+      o.then.length?el('div',{class:'branch'},...play(o.then,who)):'',
+      o.end?el('div',{class:'effect'},'Conversation ends'):''];
+    if(n.options.length===1)return el('div',{},...pick(n.options[0]));
+    return el('div',{class:'choice'},el('div',{class:'only'},'You choose one of these'),...n.options.map(o=>el('div',{class:'option'},...pick(o))));
+  });
+  const about=name=>{const p=q.persons.find(p=>p.name===name);return p?[p.role,p.place].filter(Boolean).join(' · '):''};
+  const talks=q.talks.map(t=>{
+    const id=t.part+t.who;
+    return el('details',{class:'talk','data-who':id,'data-name':t.who,open:openTalks.has(id)||q.talks.length===1},
+      el('summary',{},t.part+'Talking with '+t.who,el('span',{class:'about'},about(t.who)?' · '+about(t.who):'')),
+      ...t.openers.map(o=>el('div',{class:'opener'},
+        o.stage?el('h4',{},o.stage):'',
+        ...play([{t:'choice',options:[o]}],t.who))));
+  });
+  const offers=q.offers.map(o=>el('div',{class:'card offer'},
+    o.who?el('div',{},el('strong',{},o.part+'Ask '+o.who),about(o.who)?' ('+about(o.who)+')':'',o.ask?': "'+o.ask+'"':''):el('strong',{},o.part+'Not offered in conversation'),
+    o.need.length?el('ul',{},...o.need.map(x=>el('li',{},x[0].toUpperCase()+x.slice(1)))):el('div',{},'No special requirement'),
+    o.accept.length?el('div',{},'To accept it:',el('ul',{},...o.accept.map(x=>el('li',{},x[0].toUpperCase()+x.slice(1))))):'',
+    o.otherwise?el('div',{class:'only'},'If you do not qualify they say: "'+o.otherwise+'"'):''));
+  const others=q.texts.filter(t=>['reply','answer','line'].includes(t.kind)&&!inTalk.has(t.tid));
+  const extra=others.length?[el('details',{},el('summary',{},'Shouted or said outside these conversations ('+others.length+')'),
+    ...others.map(t=>textCard(t,t.kind==='answer'?'You':t.who||'Someone')))]:[];
+  const openTalk=who=>{const d=[...document.querySelectorAll('details.talk')].find(d=>d.dataset.name===who);
+    if(d){d.open=true;d.scrollIntoView({behavior:'smooth'})}};
+  const flow=q.flow.map(f=>el('div',{class:f.who?'card flow':'card warn flow'},
+    el('div',{class:'who'},f.label),
+    f.who?(q.talks.some(t=>t.who===f.who)?el('button',{class:'person',title:'Show this conversation',onclick:()=>openTalk(f.who)},f.who):el('strong',{},f.who)):'',
+    f.who&&about(f.who)?el('div',{class:'about'},about(f.who)):'',
+    ...f.cond.map(c=>el('div',{},c)),
+    f.does.length?el('ul',{},...f.does.map(d=>el('li',{},d))):''));
+  const kids=[
+    el('h2',{},q.title),
+    el('div',{},el('span',{class:'badge '+q.status},WORDS[q.status]),
+      q.note.flag?el('span',{class:'badge '+q.note.flag},FLAGS[q.note.flag]):null,
+      q.module==='e6q'?el('span',{class:'badge'},'Base game'):null),
+    ...section('What you need to do',q.brief?[el('div',{class:'card brief'},
+      el('div',{},el('strong',{},q.brief.goal)),
+      el('ol',{},...q.brief.steps.map(x=>el('li',{},x))),
+      ...[['Deadline',q.brief.deadline],['Reward',q.brief.reward],['Your other choice',q.brief.choice],['Watch out',q.brief.warning]]
+        .filter(x=>x[1]).map(([k,v])=>el('p',{},el('strong',{},k+': '),v)))]:[]),
+    q.reworded?el('p',{class:'dim'},q.reworded+' line(s) on this quest have your wording. ',
+      el('button',{onclick:async()=>{if(!confirm('Put the original wording back on this quest?'))return;
+        toast('Restoring and test-building\u2026');
+        try{await api('/api/restore',{key:q.key});toast('Original wording restored.');await loadMods();await open(current,true)}catch(e){toast(e.message)}}},
+        'Restore original wording')):null,
+    ...section('Who is who',q.persons.length?[el('div',{class:'card cast'},...q.persons.map(p=>el('div',{},el('strong',{},p.name),
+      [p.role,p.place].filter(Boolean).map(x=>' · '+x).join(''))))]:[]),
+    q.fixes.some(f=>!f.startsWith('text-'))?el('div',{class:'dim'},'Changed by your fix: ',
+      ...q.fixes.filter(f=>!f.startsWith('text-')).flatMap(f=>{const m=f.match(/^zz-step-0*(\d+)/);
+        return [m?el('a',{href:'/editor#'+m[1]},'step '+m[1]+' (editor)'):f,' ']})):null,
+    ...section('Your diary for this quest',q.diary.map(([day,time,text])=>
+      el('div',{class:'card'},el('div',{class:'meta'},el('span',{},'Day '+day+', '+time)),el('div',{},text)))),
+    ...section('How to get this quest',offers),
+    ...section('Who to talk to, in order',flow.length?[...flow,el('p',{class:'hint'},'Order comes from what each conversation is locked behind. A person may still be somewhere you have to find first. Click a name to read that conversation.')]:[]),
+    ...section('What happens',q.steps.filter(s=>s.effects.length).map(s=>el('div',{class:'step'},
+      el('h4',{},s.heading),el('ul',{},...s.effects.map(e=>el('li',{},e)))))),
+    ...section('Journal entries the game can write',of('journal').map(t=>textCard(t,t.stage||'Journal'))),
+    ...section('Conversations',[...talks,...extra]),
+    ...section('Radio news about it',of('news').map(t=>textCard(t,'News'))),
+    !q.talks.length&&!others.length&&!of('journal').length?el('p',{class:'dim'},'This quest has no wording of its own in the scripts.'):null,
+    ...section('Things to check',q.problems.slice(0,8).map(p=>el('div',{class:'card warn'},p.check+'\n'+p.detail))),
+    ...section('My notes',[noteBox(q)]),
+  ];
+  const scripts=q.steps.filter(s=>s.module);
+  if(scripts.length){
+    kids.push(el('h3',{},'Under the hood'));
+    for(const s of scripts){
+      const ref=s.module+':'+s.pid,out=el('pre',{},'Loading…');
+      const d=el('details',{},el('summary',{},s.heading+' — script '+ref),
+        el('a',{href:(s.module==='HardLife'?'/editor#'+s.pid:'/advanced#'+ref)},s.module==='HardLife'?'Edit this step':'Open this step'),out);
+      d.ontoggle=async()=>{if(d.open)try{out.textContent=(await api('/api/phrase?ref='+encodeURIComponent(ref))).text}catch(e){out.textContent=e.message}};
+      kids.push(d);
+    }
+  }
+  $('#page').replaceChildren(...kids.filter(Boolean));
+  $('main').scrollTop=keepScroll?top:0;
+}
+
+let findTimer;
+$('#find').oninput=()=>{
+  clearTimeout(findTimer);
+  findTimer=setTimeout(async()=>{
+    const text=$('#find').value.trim();
+    hits=text?new Set(await api('/api/find?q='+encodeURIComponent(text))):null;
+    if($('#find').value.trim()===text)drawList();
+  },200);
+};
+$('#save').onchange=async()=>{await loadList();current?open(current):home()};
+$('#home').onclick=home;
+for(const [id,done] of [['install','Done. Your changes are in the game.'],['uninstall','Removed. The game is back to its own files.']])
+  $('#'+id).onclick=async()=>{
+    if(!confirm(id==='install'?'Copy your quest changes into the game folder?':'Take your quest changes out of the game?'))return;
+    toast('Working…');
+    try{await api('/api/'+id,{});toast(done);await loadMods()}catch(e){toast(e.message)}
+  };
+window.onhashchange=()=>{const k=decodeURIComponent(location.hash.slice(1));if(k&&k!==current)open(k)};
+
+(async()=>{
+  try{
+    await loadList();await loadMods();
+    const k=decodeURIComponent(location.hash.slice(1));
+    k?open(k):home();
+  }catch(e){$('#page').textContent=e.message}
+})();
+</script>
+</body>
+</html>

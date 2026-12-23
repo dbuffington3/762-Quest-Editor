@@ -1,0 +1,10 @@
+__pycache__/
+*.pyc
+# extracted game scripts, database and notes
+work/
+# your changes and the rewrite batches contain game text
+fixes/*
+!fixes/examples/
+briefs.json
+rewrite/batch-*.json
+rewrite/out-*.json

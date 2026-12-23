@@ -1,0 +1,11 @@
+// Example: leaving the rebel camp before executing the officer no longer makes the rebels hostile.
+// Copy into fixes/ to include it in a build. It only helps a game that has not started this quest yet:
+// a trap already armed is stored in the save.
+phrase_replace 4212 {
+    target: {
+        on_event^(-4736, event_expr((("\"" + ("Character " + (Object[601].ININame + " left sector"))) + "\"")), Object[6].BecomeHostile(), 0, ObjectRef[0].GoalReachedIndex);
+    }
+    with: {
+        Object^[0:DebugModule].WriteToLog("questkit: rebel camp trap disabled");
+    }
+}
