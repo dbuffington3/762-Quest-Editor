@@ -1,9 +1,7 @@
 """Local browser editor. Listens on 127.0.0.1 only and never writes into the game folder."""
-import json, os, threading
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import parse_qs, urlparse
+import os, threading
 
-import qkcore, qkedit, qkfix, qkinstall, qkq, qkquests
+import qkcore, qkedit, qkfix, qkinstall, qkq, qkquests, qksetup
 
 
 BUILD_LOCK = threading.Lock()      # two builds at once would delete each other's work folder
@@ -101,67 +99,25 @@ POST = {
 }
 
 
-PAGES = {'/': 'quests.html', '/advanced': 'ui.html', '/editor': 'editor.html'}
-
-
-class Handler(BaseHTTPRequestHandler):
-    def log_message(self, *a):
-        pass
-
-    def send(self, code, body, ctype='application/json'):
-        data = body if isinstance(body, bytes) else json.dumps(body, ensure_ascii=False).encode('utf-8', 'replace')
-        self.send_response(code)
-        self.send_header('Content-Type', ctype + '; charset=utf-8')
-        self.send_header('Content-Length', str(len(data)))
-        self.end_headers()
-        self.wfile.write(data)
-
-    def local(self):
-        """Reject other sites reaching this server through the browser (DNS rebinding, cross-site posts)."""
-        ok = ('127.0.0.1:%d' % self.server.server_port, 'localhost:%d' % self.server.server_port)
-        origin = self.headers.get('Origin')
-        return self.headers.get('Host') in ok and (origin is None or urlparse(origin).netloc in ok)
-
-    def run(self, fn, arg):
-        try:
-            self.send(200, fn(arg))
-        except Exception as e:
-            self.send(400, {'error': str(e)})
-
-    def do_GET(self):
-        u = urlparse(self.path)
-        if not self.local():
-            return self.send(403, {'error': 'local only'})
-        if u.path in PAGES:
-            with open(os.path.join(qkcore.HERE, PAGES[u.path]), 'rb') as f:
-                return self.send(200, f.read(), 'text/html')
-        if u.path in GET:
-            return self.run(GET[u.path], {k: v[0] for k, v in parse_qs(u.query).items()})
-        self.send(404, {'error': 'not found'})
-
-    def do_POST(self):
-        if not self.local() or self.headers.get('Content-Type') != 'application/json':
-            # read what was sent first, or Windows can drop the connection before the refusal arrives
-            length = self.headers.get('Content-Length', '')
-            if length.isdigit():
-                self.rfile.read(min(int(length), 2_000_000))
-            return self.send(403, {'error': 'local only'})
-        if self.path not in POST:
-            return self.send(404, {'error': 'not found'})
-        self.run(self.parse_and_call, POST[self.path])
-
-    def parse_and_call(self, fn):
-        length = int(self.headers.get('Content-Length', 0))
-        if not 0 <= length <= 2_000_000:
-            raise ValueError('request too large')
-        body = json.loads(self.rfile.read(length) or b'{}')
-        if not isinstance(body, dict):
-            raise ValueError('expected a JSON object')
-        return fn(body)
-
-
-def serve(port=8762):
-    if not os.path.exists(qkcore.DB):
+def ensure_database():
+    built = qkcore.built_from()
+    if built is None or os.path.normcase(built) != os.path.normcase(qkcore.GAME):
         qkcore.build()
-    print('questkit editor: http://127.0.0.1:%d   (Ctrl+C to stop)' % port)
-    ThreadingHTTPServer(('127.0.0.1', port), Handler).serve_forever()
+
+
+def use_game(folder):
+    """Point the running editor at a game folder and index it. Leaves things as they were if that fails."""
+    with BUILD_LOCK:
+        before, qkcore.GAME = qkcore.GAME, folder
+        try:
+            ensure_database()
+        except BaseException:
+            qkcore.GAME = before
+            raise
+
+
+class Handler(qksetup.Handler):
+    PAGES = {'/': 'quests.html', '/advanced': 'ui.html', '/editor': 'editor.html', **qksetup.Handler.PAGES}
+    GET = {**GET, **qksetup.Handler.GET}
+    POST = {**POST, **qksetup.Handler.POST}
+    home = None

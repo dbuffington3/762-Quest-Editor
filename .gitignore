@@ -8,3 +8,5 @@ fixes/*
 briefs.json
 rewrite/batch-*.json
 rewrite/out-*.json
+# the folders chosen on this computer
+config.json

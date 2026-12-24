@@ -41,14 +41,22 @@ def main():
                       ('uninstall', 'remove installed fixes from the game')):
         sub.add_parser(cmd, help=text).add_argument('--module', default='HardLife', choices=['HardLife', 'e6q', 'patch_1_01'])
     sub.add_parser('web', help='browser editor on 127.0.0.1').add_argument('--port', type=int, default=8762)
+    p = sub.add_parser('setup', help='show or set the game and decompiler folders')
+    p.add_argument('--game')
+    p.add_argument('--tool')
     a = ap.parse_args()
 
-    if a.cmd == 'build':
+    if a.cmd == 'setup':
+        import qkconfig
+        if a.game or a.tool:
+            qkconfig.save(a.game or qkconfig.get('game'), a.tool or qkconfig.get('tool'))
+        print(json.dumps(qkconfig.status(), indent=1, ensure_ascii=False))
+    elif a.cmd == 'build':
         import qkcore
         print('database:', qkcore.build(a.lang))
     elif a.cmd == 'web':
-        import qkweb
-        qkweb.serve(a.port)
+        import qksetup
+        qksetup.start(a.port)
     elif a.cmd in ('install', 'uninstall'):
         import qkfix, qkinstall
         if a.cmd == 'uninstall':

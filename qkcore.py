@@ -3,12 +3,17 @@
 Binary parsing and expression printing come from Petra's E1PQuestTool (src/tools), which is
 imported from its own folder and not copied here.
 """
-import io, json, os, re, sqlite3, sys, zipfile
+import io, json, os, re, shutil, sqlite3, sys, zipfile
 
 sys.dont_write_bytecode = True
+import qkconfig                                 # noqa: E402
+
 HERE = os.path.dirname(os.path.abspath(__file__))
-TOOL = os.environ.get('QK_TOOL', os.path.expanduser(r'~\Downloads\Petra-Quest-Decompiler'))
-GAME = os.environ.get('QK_GAME', r'C:\Program Files (x86)\Steam\steamapps\common\7.62 Hard Life')
+TOOL = qkconfig.get('tool')
+GAME = qkconfig.get('game')
+if not qkconfig.tool_root(TOOL):
+    raise qkconfig.NotSetUp("Petra's quest decompiler was not found%s. Run:  python qk.py setup"
+                            % (' at ' + TOOL if TOOL else ''))
 WORK = os.path.join(HERE, 'work')
 SRC = os.path.join(WORK, 'source')
 DB = os.path.join(WORK, 'quests.db')
@@ -56,6 +61,9 @@ def extract_sources(lang='en'):
     """Copy the quest files the game would load into work/source. Returns {module file: layer}."""
     wanted = {(rel + e).lower(): rel + e for _, rel in MODULES for e in EXTS}
     origin, places = {}, {}
+    if not qkconfig.game_root(GAME):
+        raise SystemExit('The game was not found at "%s". Run:  python qk.py setup' % GAME)
+    shutil.rmtree(SRC, ignore_errors=True)          # a different game folder must not inherit files
     for layer in data_layers(lang):
         for name, read in iter_layer(layer):
             low = name.lower()
@@ -68,7 +76,7 @@ def extract_sources(lang='en'):
             elif low.startswith('worldini/sectors/') and low.endswith('.places'):
                 places[low] = (os.path.basename(name).split('.')[0], read())
     if not origin:
-        raise SystemExit('No quest files found under %s. Set QK_GAME to the game folder.' % GAME)
+        raise SystemExit('No quest files found under %s. Run:  python qk.py setup' % GAME)
     return origin, list(places.values())
 
 
@@ -341,6 +349,7 @@ def build(lang='en', log=print):
     qkquests.index(con)
     con.execute('INSERT INTO meta VALUES(?,?)', ('origin', json.dumps(origin)))
     con.execute('INSERT INTO meta VALUES(?,?)', ('lang', lang))
+    con.execute('INSERT INTO meta VALUES(?,?)', ('game', GAME))
     con.commit()
     con.close()
     # copy into place through SQLite: Windows cannot rename over a database a running editor has open
@@ -352,6 +361,20 @@ def build(lang='en', log=print):
         dst.close()
     os.remove(tmp)
     return DB
+
+
+def built_from():
+    """The game folder the database was indexed from, or None if there is no database."""
+    if not os.path.exists(DB):
+        return None
+    con = sqlite3.connect(DB)
+    try:
+        row = con.execute("SELECT value FROM meta WHERE key='game'").fetchone()
+    except sqlite3.DatabaseError:
+        return None
+    finally:
+        con.close()
+    return row[0] if row else None
 
 
 def connect():

@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>questkit - folders</title>
+<style>
+:root{color-scheme:light dark}
+body{font:16px/1.5 system-ui,sans-serif;max-width:44rem;margin:2rem auto;padding:0 1rem}
+label{display:block;font-weight:600;margin-top:1.4rem}
+.row{display:flex;gap:.5rem}
+input{flex:1;min-width:0;font:inherit;padding:.4rem .5rem}
+button{font:inherit;padding:.4rem .9rem;cursor:pointer}
+.hint{opacity:.75;font-size:.9rem;margin:.2rem 0}
+#msg{margin-top:1rem;font-weight:600}
+</style>
+</head>
+<body>
+<h1>Where is everything?</h1>
+<p id="intro">questkit reads the quests from your own copy of the game. Choose the two folders below.</p>
+
+<label for="game">7.62 Hard Life folder</label>
+<div class="row"><input id="game" spellcheck="false" list="games"><button data-kind="game">Browse&hellip;</button></div>
+<p class="hint">The folder with <code>Data</code> in it. In Steam: right-click the game, Manage, Browse local files.</p>
+<datalist id="games"></datalist>
+
+<label for="tool">Petra's quest decompiler folder</label>
+<div class="row"><input id="tool" spellcheck="false" list="tools"><button data-kind="tool">Browse&hellip;</button></div>
+<p class="hint">Download it from <a href="https://m-petra-fn.github.io/Petra-762-Modding-Docs/quest-decompiler/" target="_blank" rel="noopener">Petra's page</a>, extract it anywhere, and choose that folder.</p>
+<datalist id="tools"></datalist>
+
+<p><button id="save">Save and read the game</button> <a id="back" href="/" hidden>Back to the quests</a></p>
+<div id="msg" role="status"></div>
+
+<script>
+const $=id=>document.getElementById(id);
+async function api(url,body){
+  const r=await fetch(url,body&&{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+  const d=await r.json();
+  if(!r.ok)throw new Error(d.error||r.statusText);
+  return d;
+}
+function say(t){$('msg').textContent=t}
+(async()=>{
+  const s=await api('/api/setup');
+  for(const kind of ['game','tool']){
+    $(kind).value=s[kind];
+    for(const p of s['found_'+kind+'s'])$(kind+'s').append(new Option(p,p));
+  }
+  $('back').hidden=!(s.game_ok&&s.tool_ok);
+  if(s.from_env.length)say(s.from_env.join(' and ')+' is set on this computer and will be used again next time.');
+  else if(s.game&&!s.game_ok)say('The game was not found at that folder.');
+  else if(s.tool&&!s.tool_ok)say('The decompiler was not found at that folder.');
+})().catch(e=>say(e.message));
+document.querySelectorAll('button[data-kind]').forEach(b=>b.onclick=async()=>{
+  b.disabled=true;say('A folder window has opened. It may be behind this one.');
+  try{
+    const d=await api('/api/browse',{kind:b.dataset.kind,start:$(b.dataset.kind).value});
+    if(d.path)$(b.dataset.kind).value=d.path;
+    say('');
+  }catch(e){say(e.message)}
+  b.disabled=false;
+});
+$('save').onclick=async()=>{
+  $('save').disabled=true;say('Reading the game. This can take a minute…');
+  try{
+    const d=await api('/api/setup',{game:$('game').value,tool:$('tool').value});
+    if(d.restart){say('Saved. Stop questkit and start it again to use the new decompiler folder.');$('save').disabled=false}
+    else location.href='/';
+  }catch(e){say(e.message);$('save').disabled=false}
+};
+</script>
+</body>
+</html>
